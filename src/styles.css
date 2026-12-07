@@ -596,6 +596,7 @@ html { scrollbar-gutter: stable; }
 }
 @media (width < 768px) {
   :root { --hero-inset: 16px; --header-height: 60px; --header-inline-padding: 12px; }
+  .header:has(+ .page-shell:not(.page-shell-home)) { width: min(calc(100% - var(--gutter)*2), var(--max)); }
   .nav-inner { padding-block: 7px; }
   .brand img { width: clamp(126px, 36vw, 165px); }
 }
