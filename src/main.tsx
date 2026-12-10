@@ -8,6 +8,7 @@ import {Explore} from './pages/Explore';
 import {About,FAQ,Contact} from './pages/Info';
 import {Book} from './pages/Book';
 import {ButtonLink,PageIntro} from './components/UI';
+import { AvailabilityProvider } from './data/availability';
 import './styles.css';
 const path=window.location.pathname.replace(/\/+$/,'')||'/';
 const routes:Record<string,{title:string;component:React.ComponentType}>={'/':{title:'Camper rentals in Iceland',component:Home},'/campers':{title:camperCopy.en.title,component:Campers},'/explore':{title:'Explore Iceland',component:Explore},'/about':{title:'About us',component:About},'/faq':{title:'FAQ',component:FAQ},'/contact':{title:'Contact',component:Contact},'/book':{title:'Request a quote',component:Book}};
@@ -37,5 +38,5 @@ function App() {
     <Footer/>
   </>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(<AvailabilityProvider><App/></AvailabilityProvider>);
 if(window.location.hash){window.addEventListener('load',()=>document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView(),{once:true});}

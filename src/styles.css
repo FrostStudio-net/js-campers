@@ -879,3 +879,14 @@ html { scrollbar-gutter: stable; }
     animation: none;
   }
 }
+
+/* Rekstra public-request pilot: add only small, existing-design-aligned fields. */
+.rekstra-choices { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.rekstra-choices-title { grid-column: 1/-1; font-size: .875rem; font-weight: 600; }
+.rekstra-choices > .dropdown { min-width: 0; }
+.rekstra-choices > p.fine-print { grid-column: 1/-1; }
+.rekstra-quote { width: 100%; padding: 17px 19px; border-radius: 13px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 6px; }
+.rekstra-quote > span { color: var(--muted); font-size: .8rem; }
+.rekstra-quote > strong { font-size: clamp(1.35rem,2.5vw,1.8rem); font-weight: 700; }
+.rekstra-quote > p { font-size: .82rem; line-height: 1.5; color: var(--muted); }
+@media(max-width:650px) { .rekstra-choices { grid-template-columns: minmax(0,1fr); } }

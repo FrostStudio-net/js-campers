@@ -1,3 +1,6 @@
+export type RentalSeason = { enabled: boolean; start_mmdd: string; end_mmdd: string };
+// Demo-only default. In live mode the tenant-specific Rekstra catalog overrides this.
+export const demoSeason: RentalSeason = { enabled: true, start_mmdd: '04-15', end_mmdd: '10-15' };
 export type DateRange = { pickup: string; return: string };
 export type Transmission = '' | 'manual' | 'automatic';
 export type Trip = DateRange & {
@@ -49,31 +52,36 @@ export const duration = (range: DateRange) => {
   const count = nights(range);
   return count > 0 ? count + (count === 1 ? ' night' : ' nights') : '';
 };
-export function dateStatus(date: string, today: string) {
-  if (date < today) return 'past';
-  if (Number(date.slice(0, 4)) > lastCalendarYear(today)) return 'outside-window';
-  const monthDay = date.slice(5);
-  return monthDay < rentalDemo.season.starts || monthDay > rentalDemo.season.ends ? 'off-season' : 'open';
-}
 function isISO(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = parseDate(value);
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !isNaN(+parsed) && isoDate(parsed) === value;
+  return Number.isFinite(+parsed) && isoDate(parsed) === value;
 }
-export function validRange(range: DateRange, today = todayISO()) {
+export function seasonAllowsDate(season: RentalSeason, date: string) {
+  return isISO(date) && (!season.enabled ||
+    (date.slice(5) >= season.start_mmdd && date.slice(5) <= season.end_mmdd));
+}
+export function dateStatus(date: string, today: string, season: RentalSeason = demoSeason) {
+  if (date < today) return 'past';
+  if (Number(date.slice(0, 4)) > lastCalendarYear(today, season)) return 'outside-window';
+  return seasonAllowsDate(season, date) ? 'open' : 'off-season';
+}
+export function validRange(range: DateRange, today = todayISO(), season: RentalSeason = demoSeason) {
   return isISO(range.pickup) && isISO(range.return) &&
     range.pickup.slice(0, 4) === range.return.slice(0, 4) &&
     range.pickup < range.return &&
-    dateStatus(range.pickup, today) === 'open' && dateStatus(range.return, today) === 'open';
+    dateStatus(range.pickup, today, season) === 'open' &&
+    dateStatus(range.return, today, season) === 'open';
 }
-export function nextPickup(today: string) {
+export function nextPickup(today: string, season: RentalSeason = demoSeason) {
+  if (!season.enabled) return today;
   const year = Number(today.slice(0, 4));
   const monthDay = today.slice(5);
-  if (monthDay >= rentalDemo.season.ends) return (year + 1) + '-' + rentalDemo.season.starts;
-  return monthDay < rentalDemo.season.starts ? year + '-' + rentalDemo.season.starts : today;
+  if (monthDay > season.end_mmdd) return (year + 1) + '-' + season.start_mmdd;
+  return monthDay < season.start_mmdd ? year + '-' + season.start_mmdd : today;
 }
-
-export const lastCalendarYear = (today: string) =>
-  Number(nextPickup(today).slice(0, 4)) + rentalDemo.calendarYears - 1;
+export const lastCalendarYear = (today: string, season: RentalSeason = demoSeason) =>
+  Number(nextPickup(today, season).slice(0, 4)) + rentalDemo.calendarYears - 1;
 
 export const timeOptions = Array.from({
   length: Math.floor((rentalDemo.hours.lastMinute - rentalDemo.hours.firstMinute) / rentalDemo.hours.increment) + 1,
@@ -97,7 +105,7 @@ export const equipmentOptions = ['Camping furniture', 'Child seat', 'Wi-Fi'];
 export const travellerLabel = (value: string) => travellers.find(option => option.value === value)?.label;
 export const transmissionLabel = (value: Transmission) => transmissions.find(option => option.value === value)?.label;
 
-export function readTrip(params = new URLSearchParams()): Trip {
+export function readTrip(params = new URLSearchParams(), acceptUnverifiedSeason = false): Trip {
   const range = { pickup: params.get('pickup') || '', return: params.get('return') || '' };
   const readTime = (key: 'pickupTime' | 'returnTime') => {
     const value = params.get(key) || '';
@@ -106,7 +114,7 @@ export function readTrip(params = new URLSearchParams()): Trip {
   const group = params.get('travellers') || '';
   const transmission = transmissions.find(option => option.value === params.get('transmission'));
   return {
-    ...(validRange(range) ? range : { pickup: '', return: '' }),
+    ...(validRange(range, undefined, acceptUnverifiedSeason ? { enabled: false, start_mmdd: '05-01', end_mmdd: '09-30' } : demoSeason) ? range : { pickup: '', return: '' }),
     pickupTime: readTime('pickupTime'), returnTime: readTime('returnTime'),
     travellers: travellerLabel(group) ? group : '2',
     transmission: transmission?.value ?? '', equipment: [],

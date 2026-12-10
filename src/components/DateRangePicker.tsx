@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { dateStatus, nights, isoDate, lastCalendarYear, nextPickup, parseDate, rentalDemo, shiftDays, todayISO, validRange, type DateRange } from '../data/enquiry';
+import { dateStatus, nights, isoDate, lastCalendarYear, nextPickup, parseDate, demoSeason, shiftDays, todayISO, validRange, type DateRange, type RentalSeason } from '../data/enquiry';
 import { Dropdown } from './Dropdown';
 import { Icon } from './UI';
 
@@ -8,11 +8,13 @@ import type { CamperLanguage } from '../data/camperCopy';
 import { tripCopy } from '../data/tripCopy';
 const monthDate = (month: number, day = 1) => new Date(Date.UTC(Math.floor(month / 12), month % 12, day));
 const monthOf = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
-export function DateRangePicker({ value, onChange, timeControl, language = 'en' }: {
+export function DateRangePicker({ value, onChange, timeControl, language = 'en', season = demoSeason, disabled = false }: {
   value: DateRange;
   onChange: (range: DateRange) => void;
   timeControl?: (field: keyof DateRange) => ReactNode;
   language?: CamperLanguage;
+  season?: RentalSeason | null;
+  disabled?: boolean;
 }) {
   const copy = tripCopy[language];
   const { monthFormat, monthOptions, weekdays, dayFormat, shortDayFormat } = useMemo(() => {
@@ -46,12 +48,12 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
   const focusDate = useRef(false);
   const currentYear = Number(today.slice(0, 4));
   const startYear = currentYear;
-  const endYear = lastCalendarYear(today);
+  const endYear = lastCalendarYear(today, season ?? demoSeason);
   const minMonth = startYear * 12;
   const maxMonth = endYear * 12 + 11;
   const nightCount = nights(draft);
   const selectedDuration = nightCount > 0 ? copy.nights(nightCount) : '';
-  const previewEnd = choosingReturn && !draft.return && validRange({ ...draft, return: hovered }, today) ? hovered : '';
+  const previewEnd = choosingReturn && !draft.return && validRange({ ...draft, return: hovered }, today, season ?? demoSeason) ? hovered : '';
   const selectionEnd = draft.return || previewEnd;
 
   useLayoutEffect(() => {
@@ -65,8 +67,8 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
 
   function show(field: keyof DateRange, button: HTMLButtonElement) {
     const current = todayISO();
-    const range = validRange(value, current) ? value : { pickup: '', return: '' };
-    const date = range[field] || range.pickup || nextPickup(current);
+    const range = validRange(value, current, season ?? demoSeason) ? value : { pickup: '', return: '' };
+    const date = range[field] || range.pickup || nextPickup(current, season ?? demoSeason);
     trigger.current = button;
     setToday(current);
     setDraft(range);
@@ -87,7 +89,7 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
   function changeMonth(next: number) {
     if (next < minMonth || next > maxMonth) return;
     const first = isoDate(monthDate(next));
-    const suggested = nextPickup(first < today ? today : first);
+    const suggested = nextPickup(first < today ? today : first, season ?? demoSeason);
     setMonth(next);
     setFocused(monthOf(suggested) === next ? suggested : first);
     setHovered('');
@@ -96,11 +98,11 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
   function choose(date: string) {
     if (choosingReturn) {
       const range = { pickup: draft.pickup, return: date };
-      if (!validRange(range, today)) return;
+      if (!validRange(range, today, season ?? demoSeason)) return;
       setDraft(range);
       setChoosingReturn(false);
     } else {
-      if (!validRange({ pickup: date, return: shiftDays(date, 1) }, today)) return;
+      if (!validRange({ pickup: date, return: shiftDays(date, 1) }, today, season ?? demoSeason)) return;
       setDraft({ pickup: date, return: '' });
       setChoosingReturn(true);
     }
@@ -147,7 +149,7 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
               const day = week * 7 + column - offset + 1;
               if (day < 1 || day > count) return <td key={column} onMouseEnter={() => setHovered('')}/>;
               const date = isoDate(monthDate(view, day));
-              const status = dateStatus(date, today);
+              const status = dateStatus(date, today, season ?? demoSeason);
               const isPickup = date === draft.pickup;
               const selected = isPickup || date === draft.return;
               const inBand = selectionEnd > draft.pickup && date >= draft.pickup && date <= selectionEnd;
@@ -166,7 +168,7 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
                 }
               }
               const end = choosingReturn ? { pickup: draft.pickup, return: date } : { pickup: date, return: shiftDays(date, 1) };
-              const unavailable = !validRange(end, today);
+              const unavailable = !validRange(end, today, season ?? demoSeason);
               const stateLabel = selected ? (date === draft.pickup ? copy.pickupState : copy.returnState) :
                 inBand && draft.return ? copy.inRange : status === 'past' ? copy.past :
                 status === 'off-season' ? copy.offSeason : status === 'outside-window' ? copy.outsideWindow :
@@ -192,7 +194,7 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
   return <>
     {(['pickup', 'return'] as const).map(field => <div className="trip-date" key={field}>
       <button type="button" className="control date-trigger" aria-haspopup="dialog" aria-expanded={activeField === field}
-        aria-controls={open ? id : undefined} onClick={event => show(field, event.currentTarget)}>
+        aria-controls={open ? id : undefined} disabled={disabled || !season} onClick={event => show(field, event.currentTarget)}>
         <span className={field === 'return' ? 'date-icon date-icon-return' : 'date-icon'}><Icon name="calendar" size={18}/></span>
         <span className="control-copy">
           <span className="control-label">{copy[field]}</span>
@@ -223,8 +225,8 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
           <div aria-live="polite">
             <strong>{selectedDuration || (draft.pickup ? formatDate(draft.pickup) : copy.range)}</strong>
             <p>{selectedDuration ? formatDate(draft.pickup) + ' – ' + formatDate(draft.return) :
-              copy.season + ' · ' + formatShortDate(currentYear + '-' + rentalDemo.season.starts) +
-              ' – ' + formatShortDate(currentYear + '-' + rentalDemo.season.ends)}</p>
+              (season?.enabled ? copy.season + ' · ' + formatShortDate(currentYear + '-' + season.start_mmdd) +
+              ' – ' + formatShortDate(currentYear + '-' + season.end_mmdd) : (language === 'is' ? 'Leiga allt árið' : 'Year-round rentals'))}</p>
           </div>
           <div className="calendar-actions">
             {draft.pickup && <button type="button" className="button text" onClick={() => {
@@ -233,7 +235,7 @@ export function DateRangePicker({ value, onChange, timeControl, language = 'en' 
               setHovered('');
               dialog.current?.querySelector<HTMLButtonElement>('[data-date="' + focused + '"]')?.focus();
             }}>{copy.clear}</button>}
-            <button type="button" className="button primary" disabled={!validRange(draft, today)}
+            <button type="button" className="button primary" disabled={!validRange(draft, today, season ?? demoSeason)}
               onClick={() => { onChange(draft); close(); }}>{copy.apply}</button>
           </div>
         </div>
